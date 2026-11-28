@@ -99,7 +99,7 @@ export type ScreeningCandidate = {
   current_ctc: string | null;
   expectation: string | null;
   notes: string | null;
-  stage: "call_pending" | "shortlisted" | "interested" | "sent_to_client" | "not_interested" | "not_responding" | "high_budget" | "future";
+  stage: "call_pending" | "shortlisted" | "interested" | "sent_to_client" | "not_interested" | "not_responding" | "high_budget" | "future" | "jd_shared";
   created_at: string;
 };
 

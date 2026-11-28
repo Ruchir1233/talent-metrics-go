@@ -28,6 +28,7 @@ const CANDIDATE_STAGES = [
   { value: "not_responding",   label: "Not Responding",    color: "bg-orange-100 text-orange-600" },
   { value: "high_budget",      label: "High Budget",       color: "bg-yellow-100 text-yellow-700" },
   { value: "future",           label: "Future",            color: "bg-teal-100 text-teal-700" },
+  { value: "jd_shared",        label: "JD Shared",         color: "bg-indigo-100 text-indigo-700" },
 ] as const;
 
 type StageValue = typeof CANDIDATE_STAGES[number]["value"];
