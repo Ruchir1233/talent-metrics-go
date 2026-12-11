@@ -108,41 +108,18 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const [isLoggedIn, setIsLoggedIn] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try { return !!localStorage.getItem("kaapro_auth_user"); } catch { return false; }
-  });
-  const [isLoginPage, setIsLoginPage] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try { return window.location.pathname === "/login"; } catch { return false; }
-  });
-
-  useEffect(() => {
-    const loggedIn = !!localStorage.getItem("kaapro_auth_user");
-    const onLogin = window.location.pathname === "/login";
-    setIsLoggedIn(loggedIn);
-    setIsLoginPage(onLogin);
-    if (!loggedIn && !onLogin) window.location.href = "/login";
-    if (loggedIn && onLogin) window.location.href = "/";
-  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
-      {isLoginPage ? (
-        <Outlet />
-      ) : isLoggedIn ? (
-        <div className="flex min-h-screen w-full bg-[#f8fafc]">
-          <AppSidebar />
-          <div className="flex-1 min-w-0 flex flex-col">
-            <MobileTopBar />
-            <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-x-hidden">
-              <Outlet />
-            </main>
-          </div>
+      <div className="flex min-h-screen w-full bg-[#f8fafc]">
+        <AppSidebar />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <MobileTopBar />
+          <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-x-hidden">
+            <Outlet />
+          </main>
         </div>
-      ) : (
-        <Outlet />
-      )}
+      </div>
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   );
