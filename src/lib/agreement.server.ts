@@ -2,6 +2,8 @@ import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import { bigin, mockMode, BiginError } from "./zoho.server";
 import { AGREEMENT_TEMPLATE_B64 } from "./agreement-template.server";
+import { applyClauseChanges, cleanClauseText, describeClauses, type ClauseAddition, type ClauseEdit } from "./agreement-clauses.server";
+import { canWrite, biginAttach, biginAddNote } from "./zoho.server";
 
 export const DEFAULT_STAGE = "Customised Agreement Sent";
 export const BIGIN_ORG_ID = "org60074590092";
@@ -11,6 +13,7 @@ const ACCOUNT_FIELDS = "Account_Name,Billing_Street,Billing_City,Billing_State,B
 export type Overrides = {
   agreementDate?: string; feePercent?: number; paymentDays?: number; replacementDays?: number;
   companyAddress?: string; signatoryName?: string; signatoryDesignation?: string;
+  clauseEdits?: ClauseEdit[]; additions?: ClauseAddition[];
 };
 
 // ---------- mock data (AGREEMENTS_MOCK=1) so the flow can be tested before Zoho is connected ----------
@@ -88,6 +91,41 @@ export function validateOverrides(o: any): { ok: true; value: Overrides } | { ok
     }
     if (!okDate) errors.agreementDate = "Date must be DD/MM/YYYY";
     else value.agreementDate = String(o.agreementDate);
+  }
+  if (o.clauseEdits !== undefined && o.clauseEdits !== null) {
+    if (!Array.isArray(o.clauseEdits) || o.clauseEdits.length > 20) errors.clauseEdits = "At most 20 clause edits";
+    else {
+      const seen = new Set<string>();
+      const list: ClauseEdit[] = [];
+      for (const e of o.clauseEdits) {
+        const id = typeof e?.id === "string" ? e.id : "";
+        const t = cleanClauseText(e?.text, 2000, `Clause ${id || "?"}`, true);
+        if (!/^\d{1,2}\.\d{1,2}$/.test(id)) errors.clauseEdits = "Invalid clause number";
+        else if (seen.has(id)) errors.clauseEdits = `Clause ${id} is edited twice`;
+        else if (!t.ok) errors.clauseEdits = t.error;
+        else { seen.add(id); list.push({ id, text: t.text }); }
+      }
+      if (!errors.clauseEdits && list.length) value.clauseEdits = list;
+    }
+  }
+  if (o.additions !== undefined && o.additions !== null) {
+    if (!Array.isArray(o.additions) || o.additions.length > 20) errors.additions = "At most 20 new clauses";
+    else {
+      const list: ClauseAddition[] = [];
+      for (const a of o.additions) {
+        const section = typeof a?.section === "string" ? a.section : "";
+        const t = cleanClauseText(a?.text, 3000, "New clause", true);
+        if (!/^(\d{1,2}|new)$/.test(section)) { errors.additions = "Choose where the new clause goes"; break; }
+        if (!t.ok) { errors.additions = t.error; break; }
+        if (t.text.split("\n").some((l) => l.length > 2000)) { errors.additions = "A new clause line is too long (max 2000 characters)"; break; }
+        if (section === "new") {
+          const h = cleanClauseText(a?.heading, 100, "Section heading", false);
+          if (!h.ok) { errors.additions = h.error; break; }
+          list.push({ section, heading: h.text, text: t.text });
+        } else list.push({ section, text: t.text });
+      }
+      if (!errors.additions && list.length) value.additions = list;
+    }
   }
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
 }
@@ -193,6 +231,7 @@ export async function buildData(dealId: string, o: Overrides = {}) {
   };
   return {
     dealName: deal.Deal_Name as string,
+    pipeline: (deal.Pipeline as string) ?? null,
     data,
     missing,
     missingCompany,
@@ -202,11 +241,40 @@ export async function buildData(dealId: string, o: Overrides = {}) {
 }
 
 // ---------- document ----------
-export function renderDocx(data: Record<string, string>): Uint8Array {
-  const zip = new PizZip(AGREEMENT_TEMPLATE_B64, { base64: true });
+function templateZip() {
+  return new PizZip(AGREEMENT_TEMPLATE_B64, { base64: true });
+}
+
+export function templateClauses(data: Record<string, string>) {
+  return describeClauses(templateZip().file("word/document.xml")!.asText(), data);
+}
+
+export function renderDocx(data: Record<string, string>, changes?: { edits?: ClauseEdit[]; additions?: ClauseAddition[] }): Uint8Array {
+  const zip = templateZip();
+  const edits = changes?.edits ?? [];
+  const additions = changes?.additions ?? [];
+  if (edits.length || additions.length) {
+    zip.file("word/document.xml", applyClauseChanges(zip.file("word/document.xml")!.asText(), edits, additions));
+  }
   const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, delimiters: { start: "{", end: "}" } });
   doc.render(data);
   return doc.getZip().generate({ type: "uint8array", compression: "DEFLATE" });
+}
+
+// ---------- v2: save to Bigin (only Outgoing Pipeline deals; never the Incoming Pipeline) ----------
+export function saveEligibility(pipeline: string | null | undefined) {
+  if (!/outgoing/i.test(pipeline ?? "")) {
+    return { allowed: false, reason: "Saving to Bigin is only available for Outgoing Pipeline deals — the Incoming Pipeline is never touched." };
+  }
+  if (!canWrite()) return { allowed: false, reason: "Write access to Bigin is not connected yet (ZOHO_WRITE_REFRESH_TOKEN is not set)." };
+  return { allowed: true as const, reason: "" };
+}
+
+export async function saveToBigin(opts: { dealId: string; pipeline: string | null; bytes: Uint8Array; filename: string; note: string }) {
+  const el = saveEligibility(opts.pipeline);
+  if (!el.allowed) throw new BiginError(el.reason, 403);
+  await biginAttach(opts.dealId, opts.bytes, opts.filename);
+  await biginAddNote(opts.dealId, "Agreement generated", opts.note);
 }
 
 export function safeFileName(company: string) {

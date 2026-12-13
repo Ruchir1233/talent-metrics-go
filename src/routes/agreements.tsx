@@ -23,7 +23,12 @@ type Preview = {
   missingCompany: string[];
   warnings: string[];
   biginUrl: string;
+  sections: { id: string; title: string }[];
+  clauses: { id: string; section: string; sectionTitle: string; text: string }[];
+  canSave: boolean;
+  saveReason: string;
 };
+type Addition = { section: string; heading?: string; text: string };
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -109,6 +114,14 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
   const [addr, setAddr] = useState("");
   const [sigName, setSigName] = useState("");
   const [sigDesig, setSigDesig] = useState("");
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [pick, setPick] = useState("");
+  const [draft, setDraft] = useState("");
+  const [adds, setAdds] = useState<Addition[]>([]);
+  const [newSec, setNewSec] = useState("");
+  const [newHead, setNewHead] = useState("");
+  const [newText, setNewText] = useState("");
+  const [saveBigin, setSaveBigin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [formError, setFormError] = useState<Record<string, string>>({});
@@ -128,6 +141,26 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
   const p = preview.data;
   const blocked = !p || p.missingCompany.length > 0 || !addr.trim();
 
+  const pickClause = (id: string) => {
+    setPick(id);
+    setDraft(id ? edits[id] ?? p?.clauses.find((c) => c.id === id)?.text ?? "" : "");
+  };
+  const applyEdit = () => {
+    const orig = p?.clauses.find((c) => c.id === pick)?.text ?? "";
+    if (!pick || !draft.trim()) return;
+    setEdits((e) => {
+      const n = { ...e };
+      if (draft.trim() === orig.trim()) delete n[pick]; else n[pick] = draft;
+      return n;
+    });
+    setPick(""); setDraft("");
+  };
+  const addNew = () => {
+    if (!newSec || !newText.trim() || (newSec === "new" && !newHead.trim())) return;
+    setAdds((a) => [...a, { section: newSec, heading: newSec === "new" ? newHead : undefined, text: newText }]);
+    setNewText(""); setNewHead("");
+  };
+
   const generate = async () => {
     setBusy(true);
     setFormError({});
@@ -137,12 +170,17 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           dealId: deal.id,
-          overrides: { agreementDate: isoToDMY(dateISO), feePercent: fee, paymentDays: pay, replacementDays: rep, companyAddress: addr, signatoryName: sigName, signatoryDesignation: sigDesig },
+          overrides: { agreementDate: isoToDMY(dateISO), feePercent: fee, paymentDays: pay, replacementDays: rep, companyAddress: addr, signatoryName: sigName, signatoryDesignation: sigDesig,
+            clauseEdits: Object.entries(edits).map(([id, text]) => ({ id, text })),
+            additions: adds,
+          },
+          saveToBigin: saveBigin,
         }),
       });
       if (!r.ok) {
         const j: any = await r.json().catch(() => ({}));
         if (j.fields) setFormError(j.fields);
+        if (j.fields?.clauseEdits || j.fields?.additions) throw new Error(j.fields.clauseEdits ?? j.fields.additions);
         throw new Error(j.missing?.join(" ") ?? j.error ?? `Failed (${r.status})`);
       }
       const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "Kaapro_Agreement.docx";
@@ -150,7 +188,11 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
       const a = document.createElement("a");
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      toast.success("Agreement generated");
+      const st = r.headers.get("x-bigin-save");
+      const msg = decodeURIComponent(r.headers.get("x-bigin-save-message") ?? "");
+      if (st === "saved") toast.success("Agreement generated and saved to the deal in Bigin (file + note)");
+      else if (st === "failed" || st === "refused") { toast.success("Agreement generated"); toast.error("Not saved to Bigin: " + msg); }
+      else toast.success("Agreement generated");
       setDone(true);
     } catch (e: any) {
       toast.error(e.message);
@@ -240,7 +282,82 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
               <Input inputMode="numeric" value={rep} onChange={(e) => setRep(e.target.value)} />
               {formError.replacementDays && <div className="text-[11px] text-red-600">{formError.replacementDays}</div>}
             </div>
-            <p className="sm:col-span-2 text-[11px] text-[#9ca3af]">Edits here only change this document — nothing is written back to Bigin.</p>
+            <p className="sm:col-span-2 text-[11px] text-[#9ca3af]">Edits here only change this document — nothing is written back to Bigin unless you tick “Also save to Bigin” below.</p>
+          </div>
+
+          <div className="bg-white border border-[#e5e7eb] rounded-xl p-4 space-y-4">
+            <div>
+              <div className="text-[13px] font-semibold text-[#111827]">Edit a clause</div>
+              <p className="text-[11px] text-[#9ca3af]">Pick a clause, change the text, and it replaces that clause in this document. Use **double stars** around words to make them bold.</p>
+            </div>
+            <div className="space-y-2">
+              <select className="w-full h-9 rounded-md border border-[#e5e7eb] bg-white px-2 text-[13px]" value={pick} onChange={(e) => pickClause(e.target.value)}>
+                <option value="">Select a clause…</option>
+                {p.clauses.map((c) => (
+                  <option key={c.id} value={c.id}>{c.id}{edits[c.id] ? " ✎" : ""} — {c.sectionTitle}: {c.text.replace(/\*\*/g, "").slice(0, 60)}…</option>
+                ))}
+              </select>
+              {pick && (
+                <>
+                  <textarea className="w-full min-h-[110px] rounded-md border border-[#e5e7eb] p-2 text-[13px]" value={draft} onChange={(e) => setDraft(e.target.value)} />
+                  <div className="flex gap-2">
+                    <Button type="button" size="sm" onClick={applyEdit}>Use this text for {pick}</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => { setPick(""); setDraft(""); }}>Cancel</Button>
+                  </div>
+                </>
+              )}
+              {Object.keys(edits).length > 0 && (
+                <ul className="text-[12px] space-y-1">
+                  {Object.entries(edits).map(([id, t]) => (
+                    <li key={id} className="flex items-start gap-2 rounded bg-[#f9fafb] px-2 py-1.5">
+                      <span className="flex-1 min-w-0"><b>Clause {id}</b> changed: <span className="text-[#6b7280]">{t.slice(0, 90)}{t.length > 90 ? "…" : ""}</span></span>
+                      <button type="button" className="text-[#6366f1] shrink-0" onClick={() => pickClause(id)}>Edit</button>
+                      <button type="button" className="text-red-600 shrink-0" onClick={() => setEdits((e) => { const n = { ...e }; delete n[id]; return n; })}>Undo</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <p className="text-[11px] text-[#9ca3af]">Changed clauses are used exactly as typed — they will not follow later changes to the fee or days fields above.</p>
+          </div>
+
+          <div className="bg-white border border-[#e5e7eb] rounded-xl p-4 space-y-3">
+            <div>
+              <div className="text-[13px] font-semibold text-[#111827]">Add a new clause</div>
+              <p className="text-[11px] text-[#9ca3af]">It is numbered automatically (next free number in that section, or a new section before the signatures). Existing clause numbers never change. One clause per line.</p>
+            </div>
+            <select className="w-full h-9 rounded-md border border-[#e5e7eb] bg-white px-2 text-[13px]" value={newSec} onChange={(e) => setNewSec(e.target.value)}>
+              <option value="">Where should it go?</option>
+              {p.sections.map((sec) => <option key={sec.id} value={sec.id}>At the end of section {sec.id}) {sec.title}</option>)}
+              <option value="new">As a new section…</option>
+            </select>
+            {newSec === "new" && <Input placeholder="Section heading, e.g. Confidentiality" value={newHead} onChange={(e) => setNewHead(e.target.value)} />}
+            {newSec && (
+              <>
+                <textarea className="w-full min-h-[90px] rounded-md border border-[#e5e7eb] p-2 text-[13px]" placeholder="Clause text…" value={newText} onChange={(e) => setNewText(e.target.value)} />
+                <Button type="button" size="sm" onClick={addNew} disabled={!newText.trim() || (newSec === "new" && !newHead.trim())}>Add clause</Button>
+              </>
+            )}
+            {adds.length > 0 && (
+              <ul className="text-[12px] space-y-1">
+                {adds.map((a, i) => (
+                  <li key={i} className="flex items-start gap-2 rounded bg-[#f9fafb] px-2 py-1.5">
+                    <span className="flex-1 min-w-0"><b>{a.section === "new" ? `New section “${a.heading}”` : `Section ${a.section}`}</b>: <span className="text-[#6b7280]">{a.text.slice(0, 90)}{a.text.length > 90 ? "…" : ""}</span></span>
+                    <button type="button" className="text-red-600 shrink-0" onClick={() => setAdds((x) => x.filter((_, j) => j !== i))}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="bg-white border border-[#e5e7eb] rounded-xl p-4">
+            <label className={`flex items-start gap-2 text-[13px] ${p.canSave ? "" : "opacity-60"}`}>
+              <input type="checkbox" className="mt-1" checked={saveBigin && p.canSave} disabled={!p.canSave} onChange={(e) => setSaveBigin(e.target.checked)} />
+              <span>
+                <b>Also save to Bigin</b> — attaches this .docx to the deal and adds a note. The deal Stage is never changed.
+                {!p.canSave && <span className="block text-[11px] text-[#9ca3af]">{p.saveReason}</span>}
+              </span>
+            </label>
           </div>
 
           <div className="flex items-center gap-3">
