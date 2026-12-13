@@ -1,0 +1,195 @@
+import PizZip from "pizzip";
+import Docxtemplater from "docxtemplater";
+import { bigin, mockMode, BiginError } from "./zoho.server";
+import { AGREEMENT_TEMPLATE_B64 } from "./agreement-template.server";
+
+export const DEFAULT_STAGE = "Customised Agreement Sent";
+export const BIGIN_ORG_ID = "org60074590092";
+const DEAL_FIELDS = "Deal_Name,Stage,Pipeline,Account_Name,Contact_Name,Modified_Time";
+const ACCOUNT_FIELDS = "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Address,GST_Number";
+
+export type Overrides = { agreementDate?: string; feePercent?: number; paymentDays?: number; replacementDays?: number };
+
+// ---------- mock data (AGREEMENTS_MOCK=1) so the flow can be tested before Zoho is connected ----------
+const MOCK_ACC: Record<string, any> = {
+  a1: { id: "a1", Account_Name: "M & V Ventures Pvt. Ltd.", Billing_Street: "12 Ring Road", Billing_City: "Surat", Billing_State: "Gujarat", Billing_Code: "395002", Billing_Country: "India" },
+  a2: { id: "a2", Account_Name: "No Address Industries" },
+};
+const MOCK_CON: Record<string, any> = {
+  c1: { id: "c1", Full_Name: "Priya Shah", Title: "Director" },
+  c2: { id: "c2", Full_Name: "HR Team" },
+};
+const MOCK_DEALS: any[] = [
+  { id: "d1", Deal_Name: "M & V Ventures – Hiring", Stage: DEFAULT_STAGE, Pipeline: "Outgoing Pipeline", Account_Name: { id: "a1", name: "M & V Ventures Pvt. Ltd." }, Contact_Name: { id: "c1", name: "Priya Shah" }, Modified_Time: "2026-12-12T10:00:00+05:30", Fee_Percent: 10, Payment_Days: 15, Replacement_Days: 60 },
+  { id: "d2", Deal_Name: "No Address Industries", Stage: DEFAULT_STAGE, Pipeline: "Outgoing Pipeline", Account_Name: { id: "a2", name: "No Address Industries" }, Contact_Name: { id: "c2", name: "HR Team" }, Modified_Time: "2026-12-11T10:00:00+05:30" },
+  { id: "d3", Deal_Name: "Inbound call – unknown", Stage: DEFAULT_STAGE, Pipeline: "Incoming Pipeline", Account_Name: null, Contact_Name: null, Modified_Time: "2026-12-10T10:00:00+05:30" },
+];
+
+// ---------- helpers ----------
+function indiaToday() {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata" }).format(new Date()); // DD/MM/YYYY
+}
+export function indiaTodayISO() {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()); // YYYY-MM-DD
+  return p;
+}
+
+export function addressOf(acc: any): string {
+  if (!acc) return "";
+  const joined = [acc.Billing_Street, acc.Billing_City, acc.Billing_State, acc.Billing_Code, acc.Billing_Country]
+    .map((x: any) => (typeof x === "string" ? x.trim() : x))
+    .filter(Boolean)
+    .join(", ");
+  return joined || (typeof acc.Address === "string" ? acc.Address.trim() : "") || "";
+}
+
+function fmtFee(n: number) {
+  return n.toFixed(2).replace(/\.00$/, "");
+}
+
+export function validateOverrides(o: any): { ok: true; value: Overrides } | { ok: false; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  const value: Overrides = {};
+  if (o == null) return { ok: true, value };
+  if (o.feePercent !== undefined && o.feePercent !== null && o.feePercent !== "") {
+    const n = Number(o.feePercent);
+    if (!Number.isFinite(n) || n < 0 || n > 100) errors.feePercent = "Fee must be between 0 and 100";
+    else value.feePercent = n;
+  }
+  for (const k of ["paymentDays", "replacementDays"] as const) {
+    if (o[k] !== undefined && o[k] !== null && o[k] !== "") {
+      const n = Number(o[k]);
+      if (!Number.isInteger(n) || n < 1 || n > 365) errors[k] = "Days must be a whole number between 1 and 365";
+      else value[k] = n;
+    }
+  }
+  if (o.agreementDate !== undefined && o.agreementDate !== null && o.agreementDate !== "") {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(o.agreementDate));
+    let okDate = false;
+    if (m) {
+      const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      okDate = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d && y >= 2000 && y <= 2100;
+    }
+    if (!okDate) errors.agreementDate = "Date must be DD/MM/YYYY";
+    else value.agreementDate = String(o.agreementDate);
+  }
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
+}
+
+// ---------- list ----------
+export async function listDeals(q: string, stage: string) {
+  let deals: any[];
+  if (mockMode()) {
+    const needle = q.toLowerCase();
+    deals = MOCK_DEALS.filter((d) => (q ? `${d.Deal_Name} ${d.Account_Name?.name ?? ""}`.toLowerCase().includes(needle) : d.Stage === stage));
+  } else if (q) {
+    // Bigin word-search; "word" needs 2+ characters.
+    deals = (await bigin(`/Pipelines/search?word=${encodeURIComponent(q)}&fields=${DEAL_FIELDS}&per_page=50`)).data;
+  } else {
+    const criteria = encodeURIComponent(`(Stage:equals:${stage})`);
+    deals = (await bigin(`/Pipelines/search?criteria=${criteria}&fields=${DEAL_FIELDS}&per_page=50`)).data;
+  }
+  deals = deals
+    .sort((a, b) => String(b.Modified_Time ?? "").localeCompare(String(a.Modified_Time ?? "")))
+    .slice(0, 50);
+
+  // One bulk call to learn which linked companies have an address (for the Ready / Missing badge).
+  const accIds = Array.from(new Set(deals.map((d) => d.Account_Name?.id).filter(Boolean))) as string[];
+  const accMap: Record<string, any> = {};
+  if (accIds.length) {
+    if (mockMode()) accIds.forEach((id) => (accMap[id] = MOCK_ACC[id]));
+    else {
+      const accs = (await bigin(`/Accounts?ids=${accIds.join(",")}&fields=${ACCOUNT_FIELDS}`)).data;
+      accs.forEach((a: any) => (accMap[a.id] = a));
+    }
+  }
+  return deals.map((d) => {
+    const acc = d.Account_Name?.id ? accMap[d.Account_Name.id] : null;
+    return {
+      id: d.id as string,
+      dealName: d.Deal_Name as string,
+      company: (d.Account_Name?.name as string) ?? null,
+      contact: (d.Contact_Name?.name as string) ?? null,
+      pipeline: (d.Pipeline as string) ?? null,
+      stage: d.Stage as string,
+      modifiedTime: d.Modified_Time as string,
+      ready: !!(d.Account_Name?.id && addressOf(acc)),
+    };
+  });
+}
+
+// ---------- one deal ----------
+export async function buildData(dealId: string, o: Overrides = {}) {
+  if (!/^[0-9a-z_-]{1,40}$/i.test(dealId)) throw new BiginError("Invalid deal id", 400);
+  let deal: any, acc: any = null, con: any = null;
+  if (mockMode()) {
+    deal = MOCK_DEALS.find((d) => d.id === dealId);
+    if (!deal) throw new BiginError("Deal not found", 404);
+    acc = deal.Account_Name?.id ? MOCK_ACC[deal.Account_Name.id] : null;
+    con = deal.Contact_Name?.id ? MOCK_CON[deal.Contact_Name.id] : null;
+  } else {
+    deal = (await bigin(`/Pipelines/${dealId}?fields=Deal_Name,Stage,Pipeline,Account_Name,Contact_Name,Fee_Percent,Payment_Days,Replacement_Days`)).data[0];
+    if (!deal) throw new BiginError("Deal not found", 404);
+    if (deal.Account_Name?.id) acc = (await bigin(`/Accounts/${deal.Account_Name.id}?fields=${ACCOUNT_FIELDS}`)).data[0] ?? null;
+    if (deal.Contact_Name?.id) con = (await bigin(`/Contacts/${deal.Contact_Name.id}?fields=Full_Name,First_Name,Last_Name,Title,Email`)).data[0] ?? null;
+  }
+
+  const warnings: string[] = [];
+  const missing: string[] = [];
+
+  const company = acc?.Account_Name || "";
+  const address = addressOf(acc);
+  if (!deal.Account_Name?.id) missing.push("Link a company to this deal in Bigin first.");
+  else if (!company) missing.push("Company name is empty on the company in Bigin.");
+  if (deal.Account_Name?.id && !address) missing.push("Company address is empty — fill Billing Street/City/State/PIN on the company in Bigin.");
+
+  const pick = (override: number | undefined, fromDeal: any, def: number, label: string, unit: string) => {
+    if (override !== undefined) return override;
+    const n = fromDeal === null || fromDeal === undefined || fromDeal === "" ? NaN : Number(fromDeal);
+    if (Number.isFinite(n) && n > 0) return n;
+    warnings.push(`Using default ${def}${unit} — fill ${label} on the deal in Bigin.`);
+    return def;
+  };
+  const fee = pick(o.feePercent, deal.Fee_Percent, 8.33, "Fee Percent", "%");
+  const pay = pick(o.paymentDays, deal.Payment_Days, 7, "Payment Days", " days");
+  const rep = pick(o.replacementDays, deal.Replacement_Days, 30, "Replacement Days", " days");
+
+  const signatory = con?.Full_Name || [con?.First_Name, con?.Last_Name].filter(Boolean).join(" ") || "";
+  if (!deal.Contact_Name?.id) warnings.push("No contact on this deal — the signatory name will be blank.");
+  else if (!signatory) warnings.push("Contact has no name — the signatory name will be blank.");
+  else if (/^hr\s*team$/i.test(signatory.trim())) warnings.push(`Signatory is "${signatory}" — change the contact if a named person should sign.`);
+  const designation = con?.Title || "Authorized Signatory";
+  if (con && !con.Title) warnings.push('Contact has no Title — using "Authorized Signatory".');
+
+  const data = {
+    agreement_date: o.agreementDate || indiaToday(),
+    company_name: company,
+    company_address: address,
+    fee_percent: fmtFee(fee),
+    payment_days: String(pay),
+    replacement_days: String(rep),
+    signatory_name: signatory,
+    signatory_designation: designation,
+  };
+  return {
+    dealName: deal.Deal_Name as string,
+    data,
+    missing,
+    warnings,
+    biginUrl: `https://bigin.zoho.in/bigin/${BIGIN_ORG_ID}/Home#/deals/${dealId}`,
+  };
+}
+
+// ---------- document ----------
+export function renderDocx(data: Record<string, string>): Uint8Array {
+  const zip = new PizZip(AGREEMENT_TEMPLATE_B64, { base64: true });
+  const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, delimiters: { start: "{", end: "}" } });
+  doc.render(data);
+  return doc.getZip().generate({ type: "uint8array", compression: "DEFLATE" });
+}
+
+export function safeFileName(company: string) {
+  const clean = company.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "Client";
+  return `Kaapro_Agreement_${clean}_${indiaTodayISO()}.docx`;
+}

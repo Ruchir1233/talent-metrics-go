@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgreementsRouteImport } from './routes/agreements'
 import { Route as CandidatePipelineRouteImport } from './routes/candidate-pipeline'
 import { Route as DailyReportingRouteImport } from './routes/daily-reporting'
 import { Route as JobApplicationsRouteImport } from './routes/job-applications'
@@ -17,6 +18,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PositionSummaryRouteImport } from './routes/position-summary'
 import { Route as PositionsRouteImport } from './routes/positions'
 import { Route as RecruitersRouteImport } from './routes/recruiters'
+import { Route as ScreeningRouteImport } from './routes/screening'
 import { Route as TargetsSetupRouteImport } from './routes/targets-setup'
 import { Route as TeamSummaryRouteImport } from './routes/team-summary'
 import { Route as TodosRouteImport } from './routes/todos'
@@ -25,10 +27,18 @@ import { Route as OutreachLeadsRouteImport } from './routes/outreach.leads'
 import { Route as OutreachSettingsRouteImport } from './routes/outreach.settings'
 import { Route as OutreachTemplatesRouteImport } from './routes/outreach.templates'
 import { Route as RecruiterIdRouteImport } from './routes/recruiter.$id'
+import { Route as ApiAgreementsGenerateRouteImport } from './routes/api.agreements.generate'
+import { Route as ApiAgreementsDealsIndexRouteImport } from './routes/api.agreements.deals.index'
+import { Route as ApiAgreementsDealsDealIdPreviewRouteImport } from './routes/api.agreements.deals.$dealId.preview'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgreementsRoute = AgreementsRouteImport.update({
+  id: '/agreements',
+  path: '/agreements',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CandidatePipelineRoute = CandidatePipelineRouteImport.update({
@@ -64,6 +74,11 @@ const PositionsRoute = PositionsRouteImport.update({
 const RecruitersRoute = RecruitersRouteImport.update({
   id: '/recruiters',
   path: '/recruiters',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScreeningRoute = ScreeningRouteImport.update({
+  id: '/screening',
+  path: '/screening',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TargetsSetupRoute = TargetsSetupRouteImport.update({
@@ -106,9 +121,26 @@ const RecruiterIdRoute = RecruiterIdRouteImport.update({
   path: '/recruiter/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAgreementsGenerateRoute = ApiAgreementsGenerateRouteImport.update({
+  id: '/api/agreements/generate',
+  path: '/api/agreements/generate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgreementsDealsIndexRoute = ApiAgreementsDealsIndexRouteImport.update({
+  id: '/api/agreements/deals/',
+  path: '/api/agreements/deals/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgreementsDealsDealIdPreviewRoute =
+  ApiAgreementsDealsDealIdPreviewRouteImport.update({
+    id: '/api/agreements/deals/$dealId/preview',
+    path: '/api/agreements/deals/$dealId/preview',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agreements': typeof AgreementsRoute
   '/candidate-pipeline': typeof CandidatePipelineRoute
   '/daily-reporting': typeof DailyReportingRoute
   '/job-applications': typeof JobApplicationsRoute
@@ -116,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/position-summary': typeof PositionSummaryRoute
   '/positions': typeof PositionsRoute
   '/recruiters': typeof RecruitersRoute
+  '/screening': typeof ScreeningRoute
   '/targets-setup': typeof TargetsSetupRoute
   '/team-summary': typeof TeamSummaryRoute
   '/todos': typeof TodosRoute
@@ -124,9 +157,13 @@ export interface FileRoutesByFullPath {
   '/outreach/settings': typeof OutreachSettingsRoute
   '/outreach/templates': typeof OutreachTemplatesRoute
   '/recruiter/$id': typeof RecruiterIdRoute
+  '/api/agreements/generate': typeof ApiAgreementsGenerateRoute
+  '/api/agreements/deals/': typeof ApiAgreementsDealsIndexRoute
+  '/api/agreements/deals/$dealId/preview': typeof ApiAgreementsDealsDealIdPreviewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agreements': typeof AgreementsRoute
   '/candidate-pipeline': typeof CandidatePipelineRoute
   '/daily-reporting': typeof DailyReportingRoute
   '/job-applications': typeof JobApplicationsRoute
@@ -134,6 +171,7 @@ export interface FileRoutesByTo {
   '/position-summary': typeof PositionSummaryRoute
   '/positions': typeof PositionsRoute
   '/recruiters': typeof RecruitersRoute
+  '/screening': typeof ScreeningRoute
   '/targets-setup': typeof TargetsSetupRoute
   '/team-summary': typeof TeamSummaryRoute
   '/todos': typeof TodosRoute
@@ -142,10 +180,14 @@ export interface FileRoutesByTo {
   '/outreach/settings': typeof OutreachSettingsRoute
   '/outreach/templates': typeof OutreachTemplatesRoute
   '/recruiter/$id': typeof RecruiterIdRoute
+  '/api/agreements/generate': typeof ApiAgreementsGenerateRoute
+  '/api/agreements/deals': typeof ApiAgreementsDealsIndexRoute
+  '/api/agreements/deals/$dealId/preview': typeof ApiAgreementsDealsDealIdPreviewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agreements': typeof AgreementsRoute
   '/candidate-pipeline': typeof CandidatePipelineRoute
   '/daily-reporting': typeof DailyReportingRoute
   '/job-applications': typeof JobApplicationsRoute
@@ -153,6 +195,7 @@ export interface FileRoutesById {
   '/position-summary': typeof PositionSummaryRoute
   '/positions': typeof PositionsRoute
   '/recruiters': typeof RecruitersRoute
+  '/screening': typeof ScreeningRoute
   '/targets-setup': typeof TargetsSetupRoute
   '/team-summary': typeof TeamSummaryRoute
   '/todos': typeof TodosRoute
@@ -161,11 +204,15 @@ export interface FileRoutesById {
   '/outreach/settings': typeof OutreachSettingsRoute
   '/outreach/templates': typeof OutreachTemplatesRoute
   '/recruiter/$id': typeof RecruiterIdRoute
+  '/api/agreements/generate': typeof ApiAgreementsGenerateRoute
+  '/api/agreements/deals/': typeof ApiAgreementsDealsIndexRoute
+  '/api/agreements/deals/$dealId/preview': typeof ApiAgreementsDealsDealIdPreviewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agreements'
     | '/candidate-pipeline'
     | '/daily-reporting'
     | '/job-applications'
@@ -173,6 +220,7 @@ export interface FileRouteTypes {
     | '/position-summary'
     | '/positions'
     | '/recruiters'
+    | '/screening'
     | '/targets-setup'
     | '/team-summary'
     | '/todos'
@@ -181,9 +229,13 @@ export interface FileRouteTypes {
     | '/outreach/settings'
     | '/outreach/templates'
     | '/recruiter/$id'
+    | '/api/agreements/generate'
+    | '/api/agreements/deals/'
+    | '/api/agreements/deals/$dealId/preview'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agreements'
     | '/candidate-pipeline'
     | '/daily-reporting'
     | '/job-applications'
@@ -191,6 +243,7 @@ export interface FileRouteTypes {
     | '/position-summary'
     | '/positions'
     | '/recruiters'
+    | '/screening'
     | '/targets-setup'
     | '/team-summary'
     | '/todos'
@@ -199,9 +252,13 @@ export interface FileRouteTypes {
     | '/outreach/settings'
     | '/outreach/templates'
     | '/recruiter/$id'
+    | '/api/agreements/generate'
+    | '/api/agreements/deals'
+    | '/api/agreements/deals/$dealId/preview'
   id:
     | '__root__'
     | '/'
+    | '/agreements'
     | '/candidate-pipeline'
     | '/daily-reporting'
     | '/job-applications'
@@ -209,6 +266,7 @@ export interface FileRouteTypes {
     | '/position-summary'
     | '/positions'
     | '/recruiters'
+    | '/screening'
     | '/targets-setup'
     | '/team-summary'
     | '/todos'
@@ -217,10 +275,14 @@ export interface FileRouteTypes {
     | '/outreach/settings'
     | '/outreach/templates'
     | '/recruiter/$id'
+    | '/api/agreements/generate'
+    | '/api/agreements/deals/'
+    | '/api/agreements/deals/$dealId/preview'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgreementsRoute: typeof AgreementsRoute
   CandidatePipelineRoute: typeof CandidatePipelineRoute
   DailyReportingRoute: typeof DailyReportingRoute
   JobApplicationsRoute: typeof JobApplicationsRoute
@@ -228,6 +290,7 @@ export interface RootRouteChildren {
   PositionSummaryRoute: typeof PositionSummaryRoute
   PositionsRoute: typeof PositionsRoute
   RecruitersRoute: typeof RecruitersRoute
+  ScreeningRoute: typeof ScreeningRoute
   TargetsSetupRoute: typeof TargetsSetupRoute
   TeamSummaryRoute: typeof TeamSummaryRoute
   TodosRoute: typeof TodosRoute
@@ -236,6 +299,9 @@ export interface RootRouteChildren {
   OutreachSettingsRoute: typeof OutreachSettingsRoute
   OutreachTemplatesRoute: typeof OutreachTemplatesRoute
   RecruiterIdRoute: typeof RecruiterIdRoute
+  ApiAgreementsGenerateRoute: typeof ApiAgreementsGenerateRoute
+  ApiAgreementsDealsIndexRoute: typeof ApiAgreementsDealsIndexRoute
+  ApiAgreementsDealsDealIdPreviewRoute: typeof ApiAgreementsDealsDealIdPreviewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -245,6 +311,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agreements': {
+      id: '/agreements'
+      path: '/agreements'
+      fullPath: '/agreements'
+      preLoaderRoute: typeof AgreementsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/candidate-pipeline': {
@@ -294,6 +367,13 @@ declare module '@tanstack/react-router' {
       path: '/recruiters'
       fullPath: '/recruiters'
       preLoaderRoute: typeof RecruitersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/screening': {
+      id: '/screening'
+      path: '/screening'
+      fullPath: '/screening'
+      preLoaderRoute: typeof ScreeningRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/targets-setup': {
@@ -352,11 +432,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RecruiterIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/agreements/generate': {
+      id: '/api/agreements/generate'
+      path: '/api/agreements/generate'
+      fullPath: '/api/agreements/generate'
+      preLoaderRoute: typeof ApiAgreementsGenerateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agreements/deals/': {
+      id: '/api/agreements/deals/'
+      path: '/api/agreements/deals'
+      fullPath: '/api/agreements/deals/'
+      preLoaderRoute: typeof ApiAgreementsDealsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agreements/deals/$dealId/preview': {
+      id: '/api/agreements/deals/$dealId/preview'
+      path: '/api/agreements/deals/$dealId/preview'
+      fullPath: '/api/agreements/deals/$dealId/preview'
+      preLoaderRoute: typeof ApiAgreementsDealsDealIdPreviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgreementsRoute: AgreementsRoute,
   CandidatePipelineRoute: CandidatePipelineRoute,
   DailyReportingRoute: DailyReportingRoute,
   JobApplicationsRoute: JobApplicationsRoute,
@@ -364,6 +466,7 @@ const rootRouteChildren: RootRouteChildren = {
   PositionSummaryRoute: PositionSummaryRoute,
   PositionsRoute: PositionsRoute,
   RecruitersRoute: RecruitersRoute,
+  ScreeningRoute: ScreeningRoute,
   TargetsSetupRoute: TargetsSetupRoute,
   TeamSummaryRoute: TeamSummaryRoute,
   TodosRoute: TodosRoute,
@@ -372,6 +475,9 @@ const rootRouteChildren: RootRouteChildren = {
   OutreachSettingsRoute: OutreachSettingsRoute,
   OutreachTemplatesRoute: OutreachTemplatesRoute,
   RecruiterIdRoute: RecruiterIdRoute,
+  ApiAgreementsGenerateRoute: ApiAgreementsGenerateRoute,
+  ApiAgreementsDealsIndexRoute: ApiAgreementsDealsIndexRoute,
+  ApiAgreementsDealsDealIdPreviewRoute: ApiAgreementsDealsDealIdPreviewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

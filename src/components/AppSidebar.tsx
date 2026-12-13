@@ -10,6 +10,7 @@ const workspaceItems = [
   { title: "Position summary",   url: "/position-summary",   emoji: "📋" },
   { title: "Team summary",       url: "/team-summary",       emoji: "🏆" },
   { title: "Applications",       url: "/job-applications",   emoji: "📨" },
+  { title: "Agreements",         url: "/agreements",         emoji: "📄" },
 ];
 
 const outreachItems = [
