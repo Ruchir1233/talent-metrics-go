@@ -8,7 +8,10 @@ export const BIGIN_ORG_ID = "org60074590092";
 const DEAL_FIELDS = "Deal_Name,Stage,Pipeline,Account_Name,Contact_Name,Modified_Time";
 const ACCOUNT_FIELDS = "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Address,GST_Number";
 
-export type Overrides = { agreementDate?: string; feePercent?: number; paymentDays?: number; replacementDays?: number };
+export type Overrides = {
+  agreementDate?: string; feePercent?: number; paymentDays?: number; replacementDays?: number;
+  companyAddress?: string; signatoryName?: string; signatoryDesignation?: string;
+};
 
 // ---------- mock data (AGREEMENTS_MOCK=1) so the flow can be tested before Zoho is connected ----------
 const MOCK_ACC: Record<string, any> = {
@@ -63,6 +66,18 @@ export function validateOverrides(o: any): { ok: true; value: Overrides } | { ok
       else value[k] = n;
     }
   }
+  const text = (k: "companyAddress" | "signatoryName" | "signatoryDesignation", max: number, label: string) => {
+    const raw = o[k];
+    if (raw === undefined || raw === null) return;
+    if (typeof raw !== "string") { errors[k] = `${label} must be text`; return; }
+    // eslint-disable-next-line no-control-regex
+    const clean = raw.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+    if (clean.length > max) errors[k] = `${label} is too long (max ${max} characters)`;
+    else if (clean) value[k] = clean;
+  };
+  text("companyAddress", 400, "Address");
+  text("signatoryName", 100, "Signatory name");
+  text("signatoryDesignation", 100, "Designation");
   if (o.agreementDate !== undefined && o.agreementDate !== null && o.agreementDate !== "") {
     const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(o.agreementDate));
     let okDate = false;
@@ -139,10 +154,13 @@ export async function buildData(dealId: string, o: Overrides = {}) {
   const missing: string[] = [];
 
   const company = acc?.Account_Name || "";
-  const address = addressOf(acc);
-  if (!deal.Account_Name?.id) missing.push("Link a company to this deal in Bigin first.");
-  else if (!company) missing.push("Company name is empty on the company in Bigin.");
-  if (deal.Account_Name?.id && !address) missing.push("Company address is empty — fill Billing Street/City/State/PIN on the company in Bigin.");
+  const biginAddress = addressOf(acc);
+  const address = o.companyAddress || biginAddress; // typed address wins over Bigin
+  const missingCompany: string[] = [];
+  if (!deal.Account_Name?.id) missingCompany.push("Link a company to this deal in Bigin first.");
+  else if (!company) missingCompany.push("Company name is empty on the company in Bigin.");
+  missing.push(...missingCompany);
+  if (deal.Account_Name?.id && !address) missing.push("Company address is empty — type it below, or fill Billing Street/City/State/PIN on the company in Bigin.");
 
   const pick = (override: number | undefined, fromDeal: any, def: number, label: string, unit: string) => {
     if (override !== undefined) return override;
@@ -155,11 +173,12 @@ export async function buildData(dealId: string, o: Overrides = {}) {
   const pay = pick(o.paymentDays, deal.Payment_Days, 7, "Payment Days", " days");
   const rep = pick(o.replacementDays, deal.Replacement_Days, 30, "Replacement Days", " days");
 
-  const signatory = con?.Full_Name || [con?.First_Name, con?.Last_Name].filter(Boolean).join(" ") || "";
+  const biginSignatory = con?.Full_Name || [con?.First_Name, con?.Last_Name].filter(Boolean).join(" ") || "";
+  const signatory = o.signatoryName || biginSignatory;
   if (!deal.Contact_Name?.id) warnings.push("No contact on this deal — the signatory name will be blank.");
   else if (!signatory) warnings.push("Contact has no name — the signatory name will be blank.");
   else if (/^hr\s*team$/i.test(signatory.trim())) warnings.push(`Signatory is "${signatory}" — change the contact if a named person should sign.`);
-  const designation = con?.Title || "Authorized Signatory";
+  const designation = o.signatoryDesignation || con?.Title || "Authorized Signatory";
   if (con && !con.Title) warnings.push('Contact has no Title — using "Authorized Signatory".');
 
   const data = {
@@ -176,6 +195,7 @@ export async function buildData(dealId: string, o: Overrides = {}) {
     dealName: deal.Deal_Name as string,
     data,
     missing,
+    missingCompany,
     warnings,
     biginUrl: `https://bigin.zoho.in/bigin/${BIGIN_ORG_ID}/Home#/deals/${dealId}`,
   };

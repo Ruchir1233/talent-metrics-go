@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Download, ExternalLink, Search, AlertCircle, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink, Search, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +20,7 @@ type Preview = {
   dealName: string;
   data: Record<string, string>;
   missing: string[];
+  missingCompany: string[];
   warnings: string[];
   biginUrl: string;
 };
@@ -105,6 +106,9 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
   const [fee, setFee] = useState("");
   const [pay, setPay] = useState("");
   const [rep, setRep] = useState("");
+  const [addr, setAddr] = useState("");
+  const [sigName, setSigName] = useState("");
+  const [sigDesig, setSigDesig] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [formError, setFormError] = useState<Record<string, string>>({});
@@ -115,11 +119,14 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
       setFee(preview.data.data.fee_percent);
       setPay(preview.data.data.payment_days);
       setRep(preview.data.data.replacement_days);
+      setAddr(preview.data.data.company_address);
+      setSigName(preview.data.data.signatory_name);
+      setSigDesig(preview.data.data.signatory_designation);
     }
   }, [preview.data?.dealName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const p = preview.data;
-  const blocked = !p || p.missing.length > 0;
+  const blocked = !p || p.missingCompany.length > 0 || !addr.trim();
 
   const generate = async () => {
     setBusy(true);
@@ -130,7 +137,7 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           dealId: deal.id,
-          overrides: { agreementDate: isoToDMY(dateISO), feePercent: fee, paymentDays: pay, replacementDays: rep },
+          overrides: { agreementDate: isoToDMY(dateISO), feePercent: fee, paymentDays: pay, replacementDays: rep, companyAddress: addr, signatoryName: sigName, signatoryDesignation: sigDesig },
         }),
       });
       if (!r.ok) {
@@ -185,18 +192,31 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
         <div className="rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm p-4">{(preview.error as Error).message}</div>
       ) : p ? (
         <>
-          {p.missing.map((m) => (
+          {p.missingCompany.map((m) => (
             <div key={m} className="flex gap-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-[13px] p-3"><AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />{m}</div>
-          ))}
-          {p.warnings.map((w) => (
-            <div key={w} className="flex gap-2 rounded-lg border border-yellow-200 bg-yellow-50 text-yellow-800 text-[13px] p-3"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />{w}</div>
           ))}
 
           <div className="bg-white border border-[#e5e7eb] rounded-xl px-4 py-1">
             <Row label="Company name" value={p.data.company_name} hint="link a company to the deal in Bigin" />
-            <Row label="Company address" value={p.data.company_address} hint="fill Billing Street/City on the company in Bigin" />
-            <Row label="Signatory name" value={p.data.signatory_name} hint="blank line will be left" />
-            <Row label="Designation" value={p.data.signatory_designation} />
+          </div>
+
+          <div className="bg-white border border-[#e5e7eb] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2 space-y-1">
+              <Label className="text-xs">Company address</Label>
+              <Input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Street, City, State, PIN" />
+              {!addr.trim() && <div className="text-[11px] text-red-600">Address is required — type it here (it is not saved to Bigin).</div>}
+              {formError.companyAddress && <div className="text-[11px] text-red-600">{formError.companyAddress}</div>}
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Signatory name</Label>
+              <Input value={sigName} onChange={(e) => setSigName(e.target.value)} placeholder="Name of the person signing" />
+              {formError.signatoryName && <div className="text-[11px] text-red-600">{formError.signatoryName}</div>}
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Designation</Label>
+              <Input value={sigDesig} onChange={(e) => setSigDesig(e.target.value)} placeholder="Authorized Signatory" />
+              {formError.signatoryDesignation && <div className="text-[11px] text-red-600">{formError.signatoryDesignation}</div>}
+            </div>
           </div>
 
           <div className="bg-white border border-[#e5e7eb] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -228,7 +248,7 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
               <Download className="h-4 w-4 mr-1.5" />
               {busy ? "Generating…" : done ? "Generate again" : "Generate agreement"}
             </Button>
-            {blocked && <span className="text-[12px] text-red-600">Fix the missing items in Bigin, then reopen this deal.</span>}
+            {blocked && <span className="text-[12px] text-red-600">{p.missingCompany.length ? "Link a company in Bigin, then reopen this deal." : "Add the company address to continue."}</span>}
           </div>
         </>
       ) : null}
