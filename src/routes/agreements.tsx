@@ -111,6 +111,7 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
   const [fee, setFee] = useState("");
   const [pay, setPay] = useState("");
   const [rep, setRep] = useState("");
+  const [company, setCompany] = useState("");
   const [addr, setAddr] = useState("");
   const [sigName, setSigName] = useState("");
   const [sigDesig, setSigDesig] = useState("");
@@ -139,7 +140,8 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
   }, [preview.data?.dealName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const p = preview.data;
-  const blocked = !p || p.missingCompany.length > 0 || !addr.trim();
+  const unlinked = !!p && !p.data.company_name;
+  const blocked = !p || !(p.data.company_name || company.trim()) || !addr.trim();
 
   const pickClause = (id: string) => {
     setPick(id);
@@ -170,7 +172,7 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           dealId: deal.id,
-          overrides: { agreementDate: isoToDMY(dateISO), feePercent: fee, paymentDays: pay, replacementDays: rep, companyAddress: addr, signatoryName: sigName, signatoryDesignation: sigDesig,
+          overrides: { companyName: unlinked ? company : undefined, agreementDate: isoToDMY(dateISO), feePercent: fee, paymentDays: pay, replacementDays: rep, companyAddress: addr, signatoryName: sigName, signatoryDesignation: sigDesig,
             clauseEdits: Object.entries(edits).map(([id, text]) => ({ id, text })),
             additions: adds,
           },
@@ -234,13 +236,18 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
         <div className="rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm p-4">{(preview.error as Error).message}</div>
       ) : p ? (
         <>
-          {p.missingCompany.map((m) => (
-            <div key={m} className="flex gap-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-[13px] p-3"><AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />{m}</div>
-          ))}
-
-          <div className="bg-white border border-[#e5e7eb] rounded-xl px-4 py-1">
-            <Row label="Company name" value={p.data.company_name} hint="link a company to the deal in Bigin" />
-          </div>
+          {unlinked ? (
+            <div className="bg-white border border-[#e5e7eb] rounded-xl p-4 space-y-1">
+              <Label className="text-xs">Company name</Label>
+              <Input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Client company name as it should appear in the agreement" />
+              <div className="text-[11px] text-[#9ca3af]">No company is linked to this deal in Bigin, so type the name. It is used only in this document (not saved to Bigin) — please check the spelling.</div>
+              {formError.companyName && <div className="text-[11px] text-red-600">{formError.companyName}</div>}
+            </div>
+          ) : (
+            <div className="bg-white border border-[#e5e7eb] rounded-xl px-4 py-1">
+              <Row label="Company name" value={p.data.company_name} />
+            </div>
+          )}
 
           <div className="bg-white border border-[#e5e7eb] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2 space-y-1">
@@ -365,7 +372,7 @@ function Review({ deal, onBack }: { deal: DealRow; onBack: () => void }) {
               <Download className="h-4 w-4 mr-1.5" />
               {busy ? "Generating…" : done ? "Generate again" : "Generate agreement"}
             </Button>
-            {blocked && <span className="text-[12px] text-red-600">{p.missingCompany.length ? "Link a company in Bigin, then reopen this deal." : "Add the company address to continue."}</span>}
+            {blocked && <span className="text-[12px] text-red-600">{!(p.data.company_name || company.trim()) ? "Type the company name to continue." : "Add the company address to continue."}</span>}
           </div>
         </>
       ) : null}

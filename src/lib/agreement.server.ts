@@ -12,7 +12,7 @@ const ACCOUNT_FIELDS = "Account_Name,Billing_Street,Billing_City,Billing_State,B
 
 export type Overrides = {
   agreementDate?: string; feePercent?: number; paymentDays?: number; replacementDays?: number;
-  companyAddress?: string; signatoryName?: string; signatoryDesignation?: string;
+  companyName?: string; companyAddress?: string; signatoryName?: string; signatoryDesignation?: string;
   clauseEdits?: ClauseEdit[]; additions?: ClauseAddition[];
 };
 
@@ -69,7 +69,7 @@ export function validateOverrides(o: any): { ok: true; value: Overrides } | { ok
       else value[k] = n;
     }
   }
-  const text = (k: "companyAddress" | "signatoryName" | "signatoryDesignation", max: number, label: string) => {
+  const text = (k: "companyName" | "companyAddress" | "signatoryName" | "signatoryDesignation", max: number, label: string) => {
     const raw = o[k];
     if (raw === undefined || raw === null) return;
     if (typeof raw !== "string") { errors[k] = `${label} must be text`; return; }
@@ -78,6 +78,7 @@ export function validateOverrides(o: any): { ok: true; value: Overrides } | { ok
     if (clean.length > max) errors[k] = `${label} is too long (max ${max} characters)`;
     else if (clean) value[k] = clean;
   };
+  text("companyName", 150, "Company name");
   text("companyAddress", 400, "Address");
   text("signatoryName", 100, "Signatory name");
   text("signatoryDesignation", 100, "Designation");
@@ -191,14 +192,13 @@ export async function buildData(dealId: string, o: Overrides = {}) {
   const warnings: string[] = [];
   const missing: string[] = [];
 
-  const company = acc?.Account_Name || "";
+  const company = o.companyName || acc?.Account_Name || ""; // typed name wins; allows deals with no linked company
   const biginAddress = addressOf(acc);
   const address = o.companyAddress || biginAddress; // typed address wins over Bigin
   const missingCompany: string[] = [];
-  if (!deal.Account_Name?.id) missingCompany.push("Link a company to this deal in Bigin first.");
-  else if (!company) missingCompany.push("Company name is empty on the company in Bigin.");
+  if (!company) missingCompany.push(deal.Account_Name?.id ? "Company name is empty on the company in Bigin — type it below." : "No company is linked to this deal in Bigin — type the company name below.");
   missing.push(...missingCompany);
-  if (deal.Account_Name?.id && !address) missing.push("Company address is empty — type it below, or fill Billing Street/City/State/PIN on the company in Bigin.");
+  if (company && !address) missing.push("Company address is empty — type it below, or fill Billing Street/City/State/PIN on the company in Bigin.");
 
   const pick = (override: number | undefined, fromDeal: any, def: number, label: string, unit: string) => {
     if (override !== undefined) return override;
