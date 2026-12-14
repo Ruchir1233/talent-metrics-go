@@ -261,11 +261,8 @@ export function renderDocx(data: Record<string, string>, changes?: { edits?: Cla
   return doc.getZip().generate({ type: "uint8array", compression: "DEFLATE" });
 }
 
-// ---------- v2: save to Bigin (only Outgoing Pipeline deals; never the Incoming Pipeline) ----------
-export function saveEligibility(pipeline: string | null | undefined) {
-  if (!/outgoing/i.test(pipeline ?? "")) {
-    return { allowed: false, reason: "Saving to Bigin is only available for Outgoing Pipeline deals — the Incoming Pipeline is never touched." };
-  }
+// ---------- v2: save to Bigin (Outgoing and Incoming pipelines; only adds a file + note, never edits the deal or Stage) ----------
+export function saveEligibility(_pipeline?: string | null) {
   if (!canWrite()) return { allowed: false, reason: "Write access to Bigin is not connected yet (ZOHO_WRITE_REFRESH_TOKEN is not set)." };
   return { allowed: true as const, reason: "" };
 }
