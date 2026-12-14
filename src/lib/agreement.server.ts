@@ -6,6 +6,7 @@ import { applyClauseChanges, cleanClauseText, describeClauses, type ClauseAdditi
 import { canWrite, biginAttach, biginAddNote } from "./zoho.server";
 
 export const DEFAULT_STAGE = "Customised Agreement Sent";
+export const LIST_STAGES = ["Generate Customized Agreement", "Customised Agreement Sent"];
 export const BIGIN_ORG_ID = "org60074590092";
 const DEAL_FIELDS = "Deal_Name,Stage,Pipeline,Account_Name,Contact_Name,Modified_Time";
 const ACCOUNT_FIELDS = "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Address,GST_Number";
@@ -28,6 +29,7 @@ const MOCK_CON: Record<string, any> = {
 const MOCK_DEALS: any[] = [
   { id: "d1", Deal_Name: "M & V Ventures – Hiring", Stage: DEFAULT_STAGE, Pipeline: "Outgoing Pipeline", Account_Name: { id: "a1", name: "M & V Ventures Pvt. Ltd." }, Contact_Name: { id: "c1", name: "Priya Shah" }, Modified_Time: "2026-12-12T10:00:00+05:30", Fee_Percent: 10, Payment_Days: 15, Replacement_Days: 60 },
   { id: "d2", Deal_Name: "No Address Industries", Stage: DEFAULT_STAGE, Pipeline: "Outgoing Pipeline", Account_Name: { id: "a2", name: "No Address Industries" }, Contact_Name: { id: "c2", name: "HR Team" }, Modified_Time: "2026-12-11T10:00:00+05:30" },
+  { id: "d4", Deal_Name: "Civtech | Harsh", Stage: "Generate Customized Agreement", Pipeline: "Outgoing Pipeline", Account_Name: { id: "a1", name: "M & V Ventures Pvt. Ltd." }, Contact_Name: null, Modified_Time: "2026-12-13T10:00:00+05:30" },
   { id: "d3", Deal_Name: "Inbound call – unknown", Stage: DEFAULT_STAGE, Pipeline: "Incoming Pipeline", Account_Name: null, Contact_Name: null, Modified_Time: "2026-12-10T10:00:00+05:30" },
 ];
 
@@ -132,18 +134,21 @@ export function validateOverrides(o: any): { ok: true; value: Overrides } | { ok
 }
 
 // ---------- list ----------
-export async function listDeals(q: string, stage: string) {
+export async function listDeals(q: string, pipelineFilter: "all" | "outgoing" | "incoming" = "all") {
   let deals: any[];
   if (mockMode()) {
     const needle = q.toLowerCase();
-    deals = MOCK_DEALS.filter((d) => (q ? `${d.Deal_Name} ${d.Account_Name?.name ?? ""}`.toLowerCase().includes(needle) : d.Stage === stage));
+    deals = MOCK_DEALS.filter((d) => (q ? `${d.Deal_Name} ${d.Account_Name?.name ?? ""}`.toLowerCase().includes(needle) : LIST_STAGES.includes(d.Stage)));
   } else if (q) {
     // Bigin word-search; "word" needs 2+ characters.
     deals = (await bigin(`/Pipelines/search?word=${encodeURIComponent(q)}&fields=${DEAL_FIELDS}&per_page=50`)).data;
   } else {
-    const criteria = encodeURIComponent(`(Stage:equals:${stage})`);
-    deals = (await bigin(`/Pipelines/search?criteria=${criteria}&fields=${DEAL_FIELDS}&per_page=50`)).data;
+    const parts = await Promise.all(
+      LIST_STAGES.map((st) => bigin(`/Pipelines/search?criteria=${encodeURIComponent(`(Stage:equals:${st})`)}&fields=${DEAL_FIELDS}&per_page=50`).then((r) => r.data as any[])),
+    );
+    deals = parts.flat();
   }
+  if (pipelineFilter !== "all") deals = deals.filter((d) => new RegExp(pipelineFilter, "i").test(d.Pipeline ?? ""));
   deals = deals
     .sort((a, b) => String(b.Modified_Time ?? "").localeCompare(String(a.Modified_Time ?? "")))
     .slice(0, 50);

@@ -43,6 +43,7 @@ const todayISO = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkat
 function AgreementsPage() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
+  const [pipe, setPipe] = useState<"all" | "outgoing" | "incoming">("all");
   const [selected, setSelected] = useState<DealRow | null>(null);
 
   useEffect(() => {
@@ -51,8 +52,8 @@ function AgreementsPage() {
   }, [search]);
 
   const deals = useQuery({
-    queryKey: ["agreement_deals", q],
-    queryFn: () => api<{ deals: DealRow[] }>(`/api/agreements/deals?q=${encodeURIComponent(q)}`).then((r) => r.deals),
+    queryKey: ["agreement_deals", q, pipe],
+    queryFn: () => api<{ deals: DealRow[] }>(`/api/agreements/deals?q=${encodeURIComponent(q)}&pipeline=${pipe}`).then((r) => r.deals),
     staleTime: 60_000,
   });
 
@@ -63,8 +64,14 @@ function AgreementsPage() {
       <div>
         <h1 className="text-2xl font-bold text-[#111827]">Agreements</h1>
         <p className="text-sm text-[#6b7280] mt-0.5">
-          {q ? "Search results across all Bigin deals." : "Deals at “Customised Agreement Sent”, newest first."}
+          {q ? "Search results across all Bigin deals." : "Deals at “Generate Customized Agreement” and “Customised Agreement Sent”, newest first."}
         </p>
+      </div>
+
+      <div className="inline-flex rounded-lg border border-[#e5e7eb] bg-white p-0.5 text-[13px]">
+        {([["all", "All"], ["outgoing", "Outgoing"], ["incoming", "Incoming"]] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setPipe(k)} className={`px-3 py-1.5 rounded-md ${pipe === k ? "bg-[#6366f1] text-white" : "text-[#6b7280] hover:bg-[#f3f4f6]"}`}>{label}</button>
+        ))}
       </div>
 
       <div className="relative">
