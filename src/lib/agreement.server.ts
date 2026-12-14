@@ -8,7 +8,9 @@ import { canWrite, biginAttach, biginAddNote } from "./zoho.server";
 export const DEFAULT_STAGE = "Customised Agreement Sent";
 export const LIST_STAGES = ["Generate Customized Agreement", "Customised Agreement Sent"];
 export const BIGIN_ORG_ID = "org60074590092";
-const DEAL_FIELDS = "Deal_Name,Stage,Pipeline,Account_Name,Contact_Name,Modified_Time";
+// Bigin's "Pipeline" field holds the stage-flow name ("Sales Pipeline Standard"); the pipeline you see in Bigin
+// ("Incoming Pipeline" / "Outgoing Pipeline") is the deal's Layout.
+const pipelineName = (d: any): string | null => (d?.Layout?.name ?? d?.$layout_id?.name ?? d?.Pipeline ?? null);
 const ACCOUNT_FIELDS = "Account_Name,Billing_Street,Billing_City,Billing_State,Billing_Code,Billing_Country,Address,GST_Number";
 
 export type Overrides = {
@@ -141,14 +143,14 @@ export async function listDeals(q: string, pipelineFilter: "all" | "outgoing" | 
     deals = MOCK_DEALS.filter((d) => (q ? `${d.Deal_Name} ${d.Account_Name?.name ?? ""}`.toLowerCase().includes(needle) : LIST_STAGES.includes(d.Stage)));
   } else if (q) {
     // Bigin word-search; "word" needs 2+ characters.
-    deals = (await bigin(`/Pipelines/search?word=${encodeURIComponent(q)}&fields=${DEAL_FIELDS}&per_page=50`)).data;
+    deals = (await bigin(`/Pipelines/search?word=${encodeURIComponent(q)}&per_page=50`)).data;
   } else {
     const parts = await Promise.all(
-      LIST_STAGES.map((st) => bigin(`/Pipelines/search?criteria=${encodeURIComponent(`(Stage:equals:${st})`)}&fields=${DEAL_FIELDS}&per_page=50`).then((r) => r.data as any[])),
+      LIST_STAGES.map((st) => bigin(`/Pipelines/search?criteria=${encodeURIComponent(`(Stage:equals:${st})`)}&per_page=50`).then((r) => r.data as any[])),
     );
     deals = parts.flat();
   }
-  if (pipelineFilter !== "all") deals = deals.filter((d) => new RegExp(pipelineFilter, "i").test(d.Pipeline ?? ""));
+  if (pipelineFilter !== "all") deals = deals.filter((d) => new RegExp(pipelineFilter, "i").test(pipelineName(d) ?? ""));
   deals = deals
     .sort((a, b) => String(b.Modified_Time ?? "").localeCompare(String(a.Modified_Time ?? "")))
     .slice(0, 50);
@@ -170,7 +172,7 @@ export async function listDeals(q: string, pipelineFilter: "all" | "outgoing" | 
       dealName: d.Deal_Name as string,
       company: (d.Account_Name?.name as string) ?? null,
       contact: (d.Contact_Name?.name as string) ?? null,
-      pipeline: (d.Pipeline as string) ?? null,
+      pipeline: pipelineName(d),
       stage: d.Stage as string,
       modifiedTime: d.Modified_Time as string,
       ready: !!(d.Account_Name?.id && addressOf(acc)),
@@ -188,7 +190,7 @@ export async function buildData(dealId: string, o: Overrides = {}) {
     acc = deal.Account_Name?.id ? MOCK_ACC[deal.Account_Name.id] : null;
     con = deal.Contact_Name?.id ? MOCK_CON[deal.Contact_Name.id] : null;
   } else {
-    deal = (await bigin(`/Pipelines/${dealId}?fields=Deal_Name,Stage,Pipeline,Account_Name,Contact_Name,Fee_Percent,Payment_Days,Replacement_Days`)).data[0];
+    deal = (await bigin(`/Pipelines/${dealId}`)).data[0];
     if (!deal) throw new BiginError("Deal not found", 404);
     if (deal.Account_Name?.id) acc = (await bigin(`/Accounts/${deal.Account_Name.id}?fields=${ACCOUNT_FIELDS}`)).data[0] ?? null;
     if (deal.Contact_Name?.id) con = (await bigin(`/Contacts/${deal.Contact_Name.id}?fields=Full_Name,First_Name,Last_Name,Title,Email`)).data[0] ?? null;
@@ -236,7 +238,7 @@ export async function buildData(dealId: string, o: Overrides = {}) {
   };
   return {
     dealName: deal.Deal_Name as string,
-    pipeline: (deal.Pipeline as string) ?? null,
+    pipeline: pipelineName(deal),
     data,
     missing,
     missingCompany,
